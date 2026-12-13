@@ -2061,7 +2061,7 @@ namespace Renderer
         auto& swapchain = vulkan_type.swapchain;
 
         VkAttachmentDescription color_attachment{};
-        color_attachment.format = vulkan_type.swapchain.image_format;
+        color_attachment.format = VK_FORMAT_B8G8R8A8_SRGB;
         color_attachment.samples = VK_SAMPLE_COUNT_1_BIT;
         color_attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
         color_attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;

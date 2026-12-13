@@ -33,19 +33,16 @@ add_subdirectory(
 )
 
 add_subdirectory(external/assimp)
-
-set(
-    ADDITIONAL_LIBRARIES 
-    debug ${CMAKE_CURRENT_SOURCE_DIR}/external/yaml-cpp/build/Debug/libyaml-cppmdd.lib optimized ${CMAKE_CURRENT_SOURCE_DIR}/external/yaml-cpp/build/Release/libyaml-cppmd.lib
-)
+set(YAML_CPP_BUILD_TESTS OFF CACHE BOOL "Build yaml-cpp tests")
+set(YAML_CPP_BUILD_TOOLS OFF CACHE BOOL "Build yaml-cpp tools")
+add_subdirectory(external/yaml-cpp)
 
 target_link_libraries(${PROGRAM_NAME} 
     PRIVATE
     ouroboros::renderer 
     ImGui
     assimp
-    ${ADDITIONAL_LIBRARIES}
-    # ${CMAKE_CURRENT_SOURCE_DIR}/external/yaml-cpp/build/Release/libyaml-cppmd.lib
+    yaml-cpp
 )
 
 add_dependencies(${PROGRAM_NAME} ouroboros::renderer assimp) #ImGuizmo)

@@ -38,6 +38,11 @@ namespace Renderer
 
 	int VulkanTextureManager::DeleteTexture(const std::string& name)
 	{
+		if (auto iter = linear_textures.find(name); iter != linear_textures.end())
+		{
+			name_map.erase(iter->second);
+			linear_textures.erase(iter);
+		}
 		if(auto iter = textures_map.find(name); iter != textures_map.end())
 		{
 			name_map.erase(iter->second);
@@ -53,6 +58,18 @@ namespace Renderer
 
 	}
 
+	std::shared_ptr<VulkanTexture> VulkanTextureManager::GetLinearTexture(const std::string& name, const Asset::Image& image)
+	{
+		if (auto iter = linear_textures.find(name); iter != linear_textures.end())
+			return iter->second;
+
+		auto texture = std::make_shared<VulkanTexture>(vulkan_type, VK_FORMAT_R8G8B8A8_UNORM);
+		texture->UploadData(image);
+		linear_textures.emplace(name, texture);
+		name_map.emplace(texture, name);
+		return texture;
+	}
+
 	int VulkanTextureManager::Cleanup()
 	{
 		for (auto& texture : textures_map)
@@ -61,6 +78,12 @@ namespace Renderer
 		}
 
 		textures_map.clear();
+		for (auto& texture : linear_textures)
+		{
+			texture.second->Cleanup();
+		}
+		linear_textures.clear();
+		name_map.clear();
 		return 0;
 	}
 

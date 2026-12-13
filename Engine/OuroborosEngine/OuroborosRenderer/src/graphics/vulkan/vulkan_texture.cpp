@@ -6,7 +6,8 @@
 #include "vulkan_image.h"
 namespace Renderer
 {
-	VulkanTexture::VulkanTexture(VulkanType* vulkan_type) : vulkan_type(vulkan_type)
+	VulkanTexture::VulkanTexture(VulkanType* vulkan_type, VkFormat format)
+		: vulkan_type(vulkan_type), format_(format)
 	{
 
 	}
@@ -32,7 +33,6 @@ namespace Renderer
 			.height = height,
 			.depth = 1,
 		};
-		UpdateColorType(data.channel);
 		uint32_t mip_levels = 0;
 
 		if (width != width_ || height != height_)
@@ -74,12 +74,11 @@ namespace Renderer
 			vkCreateSampler(vulkan_type->device.handle, &sampler_create_info, nullptr, &sampler_);
 
 
-			VkFormat color_format = ColorTypeToVulkanFormatType(color_type);
 			VkImageCreateInfo image_create_info
 			{
 				.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
 				.imageType = VK_IMAGE_TYPE_2D,
-				.format = color_format,
+				.format = format_,
 				.extent = image_extent,
 				.mipLevels = mip_levels,
 				.arrayLayers = 1,
@@ -100,7 +99,7 @@ namespace Renderer
 				.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
 				.image = image_,
 				.viewType = VK_IMAGE_VIEW_TYPE_2D,
-				.format = color_format,
+				.format = format_,
 				.subresourceRange = {
 					.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
 					.baseMipLevel = 0,
@@ -120,7 +119,7 @@ namespace Renderer
 		const auto staging_buffer = std::make_shared<VulkanBuffer>(vulkan_type, data_size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VMA_MEMORY_USAGE_CPU_ONLY);
 		staging_buffer->UploadData(reinterpret_cast<int*>(data.image), data_size);
 
-		TransitionImageLayout(ColorTypeToVulkanFormatType(color_type), VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, mip_levels);
+		TransitionImageLayout(format_, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, mip_levels);
 		VkCommandBufferAllocateInfo allocate_info{ VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
 		allocate_info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
 		allocate_info.commandPool = vulkan_type->command_pool;
@@ -149,7 +148,7 @@ namespace Renderer
 
 		vkFreeCommandBuffers(vulkan_type->device.handle, vulkan_type->command_pool, 1, &command_buffer);
 
-		GenerateMipMaps(ColorTypeToVulkanFormatType(color_type), width_, height_, mip_levels);
+		GenerateMipMaps(format_, width_, height_, mip_levels);
 	}
 
 	void VulkanTexture::UpdateToDescripterSet(VkDescriptorSet descriptor_set, int dest_binding)
@@ -170,18 +169,6 @@ namespace Renderer
 		descriptor_set_write.pImageInfo = &image_buffer_info;
 
 		vkUpdateDescriptorSets(vulkan_type->device.handle, 1, &descriptor_set_write, 0, nullptr);
-	}
-
-	void VulkanTexture::UpdateColorType(int channel)
-	{
-		switch (channel)
-		{
-		case 1:
-			color_type = E_ColorType::UNSIGNED_CHAR4;
-			break;
-		default:
-			color_type = E_ColorType::UNSIGNED_CHAR3;
-		}
 	}
 
 	void VulkanTexture::Cleanup()

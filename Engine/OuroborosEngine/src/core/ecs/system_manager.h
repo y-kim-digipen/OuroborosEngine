@@ -35,7 +35,7 @@ public:
 	template<typename TSystem>
 	constexpr void RegisterSystemImpl(typename TSystem::function_type&& function, bool run_native = true)
 	{
-		auto& function_impl = std::get<TSystem::function_type>(system_impl_container);
+		auto& function_impl = std::get<typename TSystem::function_type>(system_impl_container);
 		//OE_Assert(function_impl == nullptr, "Trying to register system already implemented");
 		function_impl = std::move(function);
 		if(run_native)
@@ -45,7 +45,7 @@ public:
 	template<typename TSystem>
 	constexpr void RegisterSystemImpl(typename TSystem::function_type& function, bool run_native = true)
 	{
-		auto& function_impl = std::get<TSystem::function_type>(system_impl_container);
+		auto& function_impl = std::get<typename TSystem::function_type>(system_impl_container);
 		//OE_Assert(function_impl == nullptr, "Trying to register system already implemented");
 		function_impl = std::move(function);
 		if (run_native)
@@ -84,13 +84,13 @@ public:
 	template<typename TSystem>
 	auto GetSystemImplementation() const
 	{
-		return std::get<TSystem::function_type>(system_impl_container);
+		return std::get<typename TSystem::function_type>(system_impl_container);
 	}
 
 	template<typename TSystem>
 	auto& GetSystemImplementation()
 	{
-		return std::get<TSystem::function_type>(system_impl_container);
+		return std::get<typename TSystem::function_type>(system_impl_container);
 	}
 
 	template<typename TSystem>

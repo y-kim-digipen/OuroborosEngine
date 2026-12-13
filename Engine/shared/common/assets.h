@@ -92,10 +92,10 @@ namespace Asset
     struct MaterialData : Asset
     {
         alignas(16)
-    	glm::vec3 albedo;
-        float metallic;
-        float roughness;
-        float ao;
+        glm::vec3 albedo{1.0f};
+        float metallic = 0.0f;
+        float roughness = 0.5f;
+        float ao = 1.0f;
         int has_albedo_texture=0;
         int has_normal_texture=0;
         int has_metalroughness_texture=0;

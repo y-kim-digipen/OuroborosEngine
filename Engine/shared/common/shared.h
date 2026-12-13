@@ -75,22 +75,15 @@ namespace Shared
 
         PBR_Structure& operator = (const PBR_Structure& other)
         {
-            if (other.mode != mode)
+            SwitchMode(other.mode);
+            switch (mode)
             {
-                switch (mode)
-                {
-                case MaterialMode::NONE_TEXTURE:
-                    delete structure.non_texture;
-                    structure.texture = new PBR_TEXTURE;
-                    *structure.texture = *other.structure.texture;
-                    break;
-                case MaterialMode::TEXTURE:
-                    delete structure.texture;
-                    structure.non_texture = new PBR_NONE_TEXTURE;
-                    *structure.non_texture = *other.structure.non_texture;
-                    break;
-                }
-                mode = other.mode;
+            case MaterialMode::NONE_TEXTURE:
+                *structure.non_texture = *other.structure.non_texture;
+                break;
+            case MaterialMode::TEXTURE:
+                *structure.texture = *other.structure.texture;
+                break;
             }
             return *this;
         }

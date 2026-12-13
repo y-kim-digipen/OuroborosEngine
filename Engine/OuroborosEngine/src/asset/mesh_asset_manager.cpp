@@ -24,7 +24,11 @@ namespace OE
 
 
         yk_ModelLoader::ModelLoadResult result;
-        yk_ModelLoader::ModelLoader::Import(file_path.c_str(), &result);
+        if (!yk_ModelLoader::ModelLoader::Import(file_path.c_str(), &result))
+        {
+            std::cerr << "Could not load mesh: " << file_path << std::endl;
+            return -1;
+        }
         auto& vulkan_mesh_manager
                               = static_cast<Renderer::VulkanContext*>
                               (Engine().Get().window->GetWindowData().RenderContextData.get())

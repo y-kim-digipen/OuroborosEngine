@@ -38,11 +38,9 @@ void main()
     vec3 N = texture(normalBuffer,vertexUV).rgb;
     
     vec4 uv = vec4(0.0f);
-    if(metallic > 0.01f) 
+    if (metallic > 0.01 && roughness < 1.0 && dot(N, N) > 0.0)
     {
-        vec4 view_pos = vec4(frag_pos, 1.0f);
-        vec2 tex_size = textureSize(viewPosBuffer, 0).xy;
-        uv = SSR_raycast(view_pos, N, tex_size, vertexUV);
+        uv = SSR_raycast(frag_pos, normalize(N));
         uv.z = roughness;
     }
 
@@ -78,7 +76,7 @@ void main()
 
         float NDF   = DistributionGGX(N, H, roughness);
 
-        vec3 radiance = att * light.diffuse * clamp(dot(N, L), 0.0f, 1.0f);
+        vec3 radiance = att * light.diffuse;
 
         switch(light_type)
         {
@@ -116,11 +114,6 @@ void main()
                 radiance *= spot_light_effect;
                 break;
             }
-            case DIRECTIONAL_LIGHT: // directional light
-            {
-                radiance = light.diffuse;
-                break;
-            }
         }
 
         //radiance *= max(1.f, oout.att);
@@ -141,12 +134,7 @@ void main()
     }
 
     vec3 ambient = vec3(0.03) * albedo * ao * 0.1f;
-    vec3 color = ambient + Lo;
-    color = color /  (color + vec3(1.0));
-    color = pow(color, vec3(1.0/2.2));
-    //color = clamp(color, vec3(0.0f), vec3(1.0f));
-
-    color += texture(emissiveBuffer, vertexUV).rgb;
+    vec3 color = ambient + Lo + texture(emissiveBuffer, vertexUV).rgb;
 
     outColor = vec4(color, 1.0f);
     outUV = uv;

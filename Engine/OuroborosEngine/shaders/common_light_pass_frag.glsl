@@ -3,8 +3,6 @@ const float PI = 3.1415926535897932384626433832795;
 #define POINT_LIGHT 0
 #define SPOT_LIGHT 1
 #define DIRECTIONAL_LIGHT 2
-#define MAX_THICKNESS 0.00001f
-#define MAX_ITERATION 10000
 
 struct Light
 {
@@ -32,13 +30,14 @@ layout(location = 0) in vec2 vertexUV;
 
 float DistributionGGX(vec3 N, vec3 H, float roughness)
 {
-    float a      = roughness*roughness;
+    float clampedRoughness = max(roughness, 0.045);
+    float a      = clampedRoughness * clampedRoughness;
     float a2     = a*a;
     float NdotH  = clamp(dot(N, H), 0.0f, 1.0f);
     float NdotH2 = NdotH*NdotH;
     
     float num   = a2;
-    float denom = (NdotH2 * (a2 - 1.0) + 1.0);
+    float denom = (1.0 - NdotH2) + NdotH2 * a2;
     denom = PI * denom * denom;
     
     return num / denom;
@@ -72,123 +71,92 @@ vec3 FresnelSchlick(float cosTheta, vec3 F0)
 
 precision highp float;
 
-// frag pos, normal are on the view space
-vec4 SSR_raycast(vec4 view_pos, vec3 normal, vec2 tex_size, vec2 tex_coord) {
-    vec4 uv = vec4(0.0f);
+// Positive depth increases away from the camera.
+float SSRDepthDelta(vec2 uv, ivec2 size, float ray_depth)
+{
+    ivec2 pixel = ivec2(uv * vec2(size));
+    float scene_depth = -texelFetch(viewPosBuffer, pixel, 0).z;
+    return scene_depth > 0.0 ? ray_depth - scene_depth : -ray_depth;
+}
 
-    vec4 vs_cam_to_pos = vec4(normalize(vec3(view_pos)), 0.0f);
-    vec4 vs_reflect_vec = vec4(normalize(reflect(vs_cam_to_pos.xyz, normal)), 0.0f);
+vec4 SSR_raycast(vec3 view_pos, vec3 normal)
+{
+    const float near_clip = 0.01;
+    const int max_steps = 512;
+    float surface_depth = -view_pos.z;
+    if (surface_depth <= near_clip)
+        return vec4(0.0);
 
-    vec4 vs_reflect_end_pos = view_pos + vs_reflect_vec * 1000;
-    //if(vs_reflect_end_pos.z > 0)
-    //    return uv;
+    vec3 direction = reflect(normalize(view_pos), normal);
+    vec3 start = view_pos + normal * max(0.015, surface_depth * 0.001);
+    float ray_length = max(30.0, surface_depth * 3.0);
+    if (direction.z > 0.0)
+        ray_length = min(ray_length, (-near_clip - start.z) / direction.z);
+    if (ray_length <= 0.0)
+        return vec4(0.0);
 
-    vs_reflect_end_pos /= (vs_reflect_end_pos.z > 0 ? vs_reflect_end_pos.z : 1);
-    vec4 cs_reflect_end_pos = global_ubo.projection * vec4(vs_reflect_end_pos.xyz, 1.0f);
-    cs_reflect_end_pos /= cs_reflect_end_pos.w;
+    vec4 start_clip = global_ubo.projection * vec4(start, 1.0);
+    vec4 end_clip = global_ubo.projection * vec4(start + direction * ray_length, 1.0);
+    if (min(start_clip.w, end_clip.w) <= 0.0)
+        return vec4(0.0);
 
-    vec4 cs_pos = global_ubo.projection * view_pos;
-    cs_pos /= cs_pos.w; // REVERSE DEPTH [1:0]
-    
-    vec3 ts_reflect_dir = normalize(cs_reflect_end_pos.xyz - cs_pos.xyz);
-    ts_reflect_dir.xy *= 0.5f;
+    vec2 start_uv = start_clip.xy / start_clip.w * 0.5 + 0.5;
+    vec2 end_uv = end_clip.xy / end_clip.w * 0.5 + 0.5;
+    vec2 uv_delta = end_uv - start_uv;
+    float start_inverse_depth = 1.0 / start_clip.w;
+    float end_inverse_depth = 1.0 / end_clip.w;
+    ivec2 size = textureSize(viewPosBuffer, 0);
+    vec2 pixel_delta = abs(uv_delta) * vec2(size);
+    float pixel_length = max(pixel_delta.x, pixel_delta.y);
+    if (pixel_length <= 2.0)
+        return vec4(0.0);
 
-    vec3 ts_pos = vec3(cs_pos.xy * vec2(0.5f) + vec2(0.5f), cs_pos.z);
-    vec3 ts_reflect_end_pos = vec3(cs_reflect_end_pos.xy * 0.5f + vec2(0.5f), cs_reflect_end_pos.z);
-
-    float max_iter_count = (ts_reflect_dir.x >= 0 ? (1 - tex_coord.x) / ts_reflect_dir.x : -tex_coord.x / ts_reflect_dir.x);
-    max_iter_count = min(max_iter_count, (ts_reflect_dir.y >= 0 ? (1 - tex_coord.y) / ts_reflect_dir.y : -tex_coord.y / ts_reflect_dir.y));
-    max_iter_count = min(max_iter_count, (ts_reflect_dir.z >= 0 ? (1 - ts_pos.z) / ts_reflect_dir.z : -ts_pos.z / ts_reflect_dir.z));
-
-    ts_reflect_end_pos = ts_pos + ts_reflect_dir * max_iter_count;
-
-    vec3 ts_delta_pos = ts_reflect_end_pos - ts_pos;
-    vec2 ss_pos = tex_size * ts_pos.xy;
-    vec2 ss_reflect_end_pos = tex_size * ts_reflect_end_pos.xy;
-
-    // not sure what this part do
-    vec2 ss_delta_pos = ss_reflect_end_pos - ss_pos;
-    float flt_max_dist = max(abs(ss_delta_pos.x), abs(ss_delta_pos.y));
-    int max_distance = int(flt_max_dist);
-
-    ts_delta_pos /= flt_max_dist;
-
-    vec4 ts_ray_pos = vec4(ts_pos, 0);
-    vec4 ts_ray_dir = vec4(ts_delta_pos, 0);
-
-    int hit_index = -1;
-    float min_thickness = 1.0f;
-    int min_thickness_hit_index = -1;
-    vec2 ts_min_thickness_ray_pos = vec2(0, 0);
-
-    for(int i = 0; i < max_distance && i < MAX_ITERATION; i += 4)
+    float step_size = 1.5 / pixel_length;
+    float previous_t = 0.0;
+    float previous_delta = 0.0;
+    for (int step = 2; step <= max_steps; ++step)
     {
-        if(ts_ray_pos.x < 0.0f || ts_ray_pos.y < 0.0f) {
+        float t = float(step) * step_size;
+        vec2 uv = start_uv + uv_delta * t;
+        if (t > 1.0 || any(lessThan(uv, vec2(0.0))) || any(greaterThanEqual(uv, vec2(1.0))))
             break;
-        }
 
-        vec4 ts_ray_pos0 = ts_ray_pos + ts_ray_dir;
-        vec4 ts_ray_pos1 = ts_ray_pos + ts_ray_dir * 2;
-        vec4 ts_ray_pos2 = ts_ray_pos + ts_ray_dir * 3;
-        vec4 ts_ray_pos3 = ts_ray_pos + ts_ray_dir * 4;
-
-        float depth0 = texture(normalBuffer, ts_ray_pos0.xy).w;
-        float depth1 = texture(normalBuffer, ts_ray_pos1.xy).w;
-        float depth2 = texture(normalBuffer, ts_ray_pos2.xy).w;
-        float depth3 = texture(normalBuffer, ts_ray_pos3.xy).w;
-
+        float ray_depth = 1.0 / mix(start_inverse_depth, end_inverse_depth, t);
+        float delta = SSRDepthDelta(uv, size, ray_depth);
+        if (previous_delta < 0.0 && delta >= 0.0)
         {
-            float thickness = ts_ray_pos3.z - depth3;
-            hit_index = (thickness >= 0 && thickness < MAX_THICKNESS) ? (i + 4) : hit_index;
-
-            if(min_thickness > abs(thickness)) {
-                min_thickness = thickness;
-                ts_min_thickness_ray_pos = ts_ray_pos3.xy;
+            float front = previous_t;
+            float behind = t;
+            for (int refine = 0; refine < 5; ++refine)
+            {
+                float midpoint = (front + behind) * 0.5;
+                vec2 sample_uv = start_uv + uv_delta * midpoint;
+                float sample_depth = 1.0 / mix(start_inverse_depth, end_inverse_depth, midpoint);
+                if (SSRDepthDelta(sample_uv, size, sample_depth) < 0.0)
+                    front = midpoint;
+                else
+                    behind = midpoint;
             }
-        }
-        {
-            float thickness = ts_ray_pos2.z - depth2;
-            hit_index = (thickness >= 0 && thickness < MAX_THICKNESS) ? (i + 3) : hit_index;
 
-            if(min_thickness > abs(thickness)) {
-                min_thickness = thickness;
-                ts_min_thickness_ray_pos = ts_ray_pos3.xy;
-            }
-        }
-        {
-            float thickness = ts_ray_pos1.z - depth1;
-            hit_index = (thickness >= 0 && thickness < MAX_THICKNESS) ? (i + 2) : hit_index;
-
-            if(min_thickness > abs(thickness)) {
-                min_thickness = thickness;
-                ts_min_thickness_ray_pos = ts_ray_pos3.xy;
-            }
-        }
-        {
-            float thickness = ts_ray_pos0.z - depth0;
-            hit_index = (thickness >= 0 && thickness < MAX_THICKNESS) ? (i + 1) : hit_index;
-
-            if(min_thickness > abs(thickness)) {
-                min_thickness = thickness;
-                ts_min_thickness_ray_pos = ts_ray_pos3.xy;
+            vec2 hit_uv = start_uv + uv_delta * behind;
+            float hit_depth = 1.0 / mix(start_inverse_depth, end_inverse_depth, behind);
+            float separation = SSRDepthDelta(hit_uv, size, hit_depth);
+            float thickness = max(0.04, hit_depth * 0.01);
+            vec3 hit_normal = texelFetch(normalBuffer, ivec2(hit_uv * vec2(size)), 0).xyz;
+            float facing = dot(hit_normal, -direction);
+            if (separation >= 0.0 && separation < thickness && facing > 0.0)
+            {
+                vec2 edge = min(hit_uv, 1.0 - hit_uv);
+                float confidence = smoothstep(0.0, 0.07, min(edge.x, edge.y));
+                confidence *= 1.0 - smoothstep(thickness * 0.5, thickness, separation);
+                confidence *= smoothstep(0.0, 0.2, facing);
+                return vec4(hit_uv, 0.0, confidence);
             }
         }
 
-        ts_ray_pos = ts_ray_pos3;
-
-        if(hit_index != -1) break;
+        previous_t = t;
+        previous_delta = delta;
     }
 
-    if(hit_index != -1)
-    {
-        uv.w = 1.0f;
-        uv.xy = ts_pos.xy + ts_ray_dir.xy * hit_index;
-    }
-
-    if(min_thickness < 0.00016f) {
-        uv.w = 1.0f;
-        uv.xy = ts_min_thickness_ray_pos;
-    }
-
-    return uv;
-} 
+    return vec4(0.0);
+}

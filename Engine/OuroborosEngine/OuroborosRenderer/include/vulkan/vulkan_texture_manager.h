@@ -32,11 +32,13 @@ namespace Renderer
 	public:
 		VulkanTextureManager(VulkanType* vulkan_type);
 		int AddTexture(const std::string& name, const Asset::Image& image) override;
+		std::shared_ptr<VulkanTexture> GetLinearTexture(const std::string& name, const Asset::Image& image) override;
 		int DeleteTexture(const std::string& name) override;
 		int Cleanup() override;
 
 		VulkanTextureImguiDescriptorPool vulkan_texture_imgui_descriptor_pool;
 	private:
+		std::unordered_map<std::string, std::shared_ptr<VulkanTexture>> linear_textures;
 		VulkanType* vulkan_type;
 	};
 

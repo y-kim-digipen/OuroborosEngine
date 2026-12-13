@@ -43,17 +43,25 @@ int OE::MaterialAssetManager::LoadAsset(const std::string& name, MaterialAssetMa
 		if(asset.pbr_mat.GetMode() == Shared::MaterialMode::TEXTURE)
 		{
 			const Shared::PBR_TEXTURE& texture_material = *asset.pbr_mat.structure.texture;
-			auto GetTexture = [](const std::string& texture_name)
-			{
-				return Engine::window->GetWindowData().RenderContextData->texture_manager->GetTexture(texture_name);
-			}; 
+			auto& texture_manager = Engine::window->GetWindowData().RenderContextData->texture_manager;
+			const auto& images = Engine::asset_manager.GetManager<ImageAssetManager>().GetAssetRawData();
 
 			for(int i = 0; i < Shared::COUNT; ++i)
 			{
 				auto type = static_cast<Shared::PBR_TEXTURE_TYPES>(i);
 				if(material->DoUseTexture(type))
 				{
-					material->SetTexture(type, GetTexture(texture_material.texture_names[i]));
+					const auto& texture_name = texture_material.texture_names[i];
+					const bool is_color = type == Shared::ALBEDO || type == Shared::EMISSIVE;
+					auto image = images.find(texture_name);
+					auto texture = is_color ? texture_manager->GetTexture(texture_name) : nullptr;
+					if (!is_color && image != images.end())
+						texture = texture_manager->GetLinearTexture(texture_name, image->second.second);
+
+					if (texture)
+						material->SetTexture(type, std::move(texture));
+					else
+						material->DoUseTexture(type) = 0;
 				}
 			}
 		}

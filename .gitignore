@@ -28,6 +28,7 @@ mono_crash.*
 
 # Build results
 [Dd]ebug/
+!Engine/OuroborosEngine/external/boost_1_79_0/boost/preprocessor/debug/
 [Dd]ebugPublic/
 [Rr]elease/
 [Rr]eleases/
@@ -40,6 +41,7 @@ x86/
 bld/
 #[Bb]in/
 [Oo]bj/
+!Engine/OuroborosEngine/external/assimp/code/AssetLib/Obj/
 [Ll]og/
 [Ll]ogs/
 

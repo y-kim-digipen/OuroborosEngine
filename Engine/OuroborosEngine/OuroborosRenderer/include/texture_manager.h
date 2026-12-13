@@ -16,6 +16,7 @@ namespace Renderer
 	public:
 		TextureManager() = default;
 		virtual int AddTexture(const std::string& name, const Asset::Image& image) = 0;
+		virtual std::shared_ptr<VulkanTexture> GetLinearTexture(const std::string& name, const Asset::Image& image) = 0;
 		virtual int DeleteTexture(const std::string& name) = 0;
 		virtual std::shared_ptr<VulkanTexture> GetTexture(const std::string& name)
 		{

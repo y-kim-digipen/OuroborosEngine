@@ -63,16 +63,22 @@ mat3 cotangent_frame(vec3 N, vec3 p, vec2 uv)
     vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
  
     // construct a scale-invariant frame 
-    float invmax = inversesqrt( max( dot(T,T), dot(B,B) ) );
+    float maxLengthSquared = max(dot(T, T), dot(B, B));
+    if (maxLengthSquared <= 0.0)
+        return mat3(vec3(0.0), vec3(0.0), N);
+    float invmax = inversesqrt(maxLengthSquared);
     return mat3( T * invmax, B * invmax, N );
 }
 
 vec3 getNormalFromMap()
 {
     vec3 local_normal = 2 * texture(normal_texture, vs_in.uv).xyz - 1.0f;
-    vec3 normal = normalize(vs_in.TBN * local_normal);
-
-    return local_normal;
+    vec3 surface_normal = normalize(vs_in.norm);
+    mat3 frame = cotangent_frame(surface_normal, vs_in.frag_pos, vs_in.uv);
+    vec3 mapped_normal = frame * local_normal;
+    return dot(mapped_normal, mapped_normal) > 0.0
+        ? normalize(mapped_normal)
+        : surface_normal;
 }
 
 float DistributionGGX(vec3 N, vec3 H, float roughness)
@@ -120,7 +126,7 @@ vec3 AlbedoValue()
     vec3 result = vec3(0.f);
     if(material.has_albedo_texture != 0)
     {
-        result = pow(texture(albedo_texture, vs_in.uv).xyz, vec3(2.2));
+        result = texture(albedo_texture, vs_in.uv).rgb;
     }
     else
     {
